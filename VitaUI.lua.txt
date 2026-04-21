@@ -1,0 +1,865 @@
+-- VITA UI | Roblox LocalScript
+-- Place inside StarterPlayerScripts or StarterGui
+
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+
+local LocalPlayer = Players.LocalPlayer
+local Mouse = LocalPlayer:GetMouse()
+
+-- ══════════════════════════════════════════
+-- THEME
+-- ══════════════════════════════════════════
+local C = {
+	BG       = Color3.fromRGB(10, 11, 15),
+	Panel    = Color3.fromRGB(14, 16, 24),
+	Panel2   = Color3.fromRGB(19, 22, 32),
+	Border   = Color3.fromRGB(30, 37, 53),
+	Accent   = Color3.fromRGB(0, 245, 212),
+	Accent2  = Color3.fromRGB(255, 45, 110),
+	Accent3  = Color3.fromRGB(245, 166, 35),
+	Text     = Color3.fromRGB(200, 212, 232),
+	TextDim  = Color3.fromRGB(90, 101, 128),
+	White    = Color3.fromRGB(255, 255, 255),
+	Black    = Color3.fromRGB(0, 0, 0),
+}
+
+-- ══════════════════════════════════════════
+-- STATE
+-- ══════════════════════════════════════════
+local State = {
+	-- AIMBOT
+	Aimbot       = false,
+	NoSpread     = false,
+	NoRecoil     = false,
+	SilentAim    = false,
+	AutoFire     = false,
+	VisibleCheck = true,
+	TeamCheck    = true,
+	FOV          = 80,
+	Smoothing    = 5,
+	Prediction   = 3,
+	AimBone      = "Head",
+	AimKey       = "RightMouseButton",
+	-- VISUALS
+	Boxes        = true,
+	BoxCorner    = true,
+	BoxFill      = false,
+	BoxGradient  = false,
+	BoxAnimate   = false,
+	BoxFillGrad  = false,
+	HealthBar    = true,
+	NameESP      = true,
+	DistanceESP  = true,
+	WeaponESP    = true,
+	Skeleton     = false,
+	ESPDist      = 500,
+	FontSize     = 12,
+	SkelThick    = 1,
+	CornerThick  = 2,
+	CornerLen    = 8,
+	RotSpeed     = 5,
+	FillTrans    = 50,
+	-- CHAMS
+	Chams        = false,
+	ThermalMode  = false,
+	ChamsVisible = true,
+	Wireframe    = false,
+	ChamsType    = "Flat",
+	ChamsFillTr  = 80,
+	ChamsOutTr   = 100,
+	-- GADGETS
+	DroneChams   = false,
+	ClayChams    = false,
+	DroneColor   = "Cyan",
+	ClayColor    = "Red",
+	DroneTr      = 80,
+	ClayTr       = 80,
+	DroneESP     = false,
+	ClayESP      = false,
+	C4ESP        = false,
+	AmmoESP      = false,
+	-- MISC
+	RapidFire    = false,
+	AutoSprint   = false,
+	NoSway       = false,
+}
+
+-- ══════════════════════════════════════════
+-- UTILITY
+-- ══════════════════════════════════════════
+local function Create(class, props, parent)
+	local obj = Instance.new(class)
+	for k, v in pairs(props) do
+		obj[k] = v
+	end
+	if parent then obj.Parent = parent end
+	return obj
+end
+
+local function Tween(obj, props, t)
+	TweenService:Create(obj, TweenInfo.new(t or 0.15, Enum.EasingStyle.Quad), props):Play()
+end
+
+local function Notify(msg, color)
+	color = color or C.Accent
+	local gui = LocalPlayer:FindFirstChild("PlayerGui")
+	if not gui then return end
+	local holder = gui:FindFirstChild("VitaNotifs")
+	if not holder then
+		holder = Create("ScreenGui", {Name="VitaNotifs", ResetOnSpawn=false, ZIndexBehavior=Enum.ZIndexBehavior.Sibling}, gui)
+		Create("UIListLayout", {SortOrder=Enum.SortOrder.LayoutOrder, VerticalAlignment=Enum.VerticalAlignment.Bottom, Padding=UDim.new(0,4)}, holder)
+	end
+	local f = Create("Frame", {
+		Size = UDim2.new(0, 200, 0, 34),
+		BackgroundColor3 = C.Panel2,
+		BorderSizePixel = 0,
+		BackgroundTransparency = 0.1,
+	}, holder)
+	Create("UICorner", {CornerRadius=UDim.new(0,3)}, f)
+	Create("UIStroke", {Color=color, Thickness=1.5}, f)
+	Create("TextLabel", {
+		Size = UDim2.new(1,-10,1,0),
+		Position = UDim2.new(0,10,0,0),
+		BackgroundTransparency = 1,
+		Text = msg,
+		TextColor3 = C.Text,
+		Font = Enum.Font.GothamMedium,
+		TextSize = 12,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, f)
+	f.Position = UDim2.new(1, 10, 1, 0)
+	Tween(f, {Position = UDim2.new(1, -210, 1, 0)}, 0.2)
+	task.delay(2, function()
+		Tween(f, {Position = UDim2.new(1, 10, 1, 0)}, 0.2)
+		task.delay(0.25, function() f:Destroy() end)
+	end)
+end
+
+-- ══════════════════════════════════════════
+-- BUILD GUI
+-- ══════════════════════════════════════════
+local ScreenGui = Create("ScreenGui", {
+	Name = "VitaUI",
+	ResetOnSpawn = false,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+	DisplayOrder = 999,
+}, LocalPlayer:WaitForChild("PlayerGui"))
+
+-- Main window
+local Window = Create("Frame", {
+	Name = "Window",
+	Size = UDim2.new(0, 340, 0, 520),
+	Position = UDim2.new(0.5, -170, 0.5, -260),
+	BackgroundColor3 = C.BG,
+	BorderSizePixel = 0,
+	Active = true,
+	Draggable = true,
+}, ScreenGui)
+Create("UICorner", {CornerRadius=UDim.new(0,4)}, Window)
+Create("UIStroke", {Color=C.Border, Thickness=1}, Window)
+
+-- ── TOPBAR ──
+local Topbar = Create("Frame", {
+	Size = UDim2.new(1,0,0,42),
+	BackgroundColor3 = C.Panel,
+	BorderSizePixel = 0,
+}, Window)
+Create("UICorner", {CornerRadius=UDim.new(0,4)}, Topbar)
+Create("UIStroke", {Color=C.Accent, Thickness=1}, Topbar)
+
+Create("TextLabel", {
+	Size = UDim2.new(0,100,1,0),
+	Position = UDim2.new(0,12,0,0),
+	BackgroundTransparency = 1,
+	Text = "VITA UI",
+	TextColor3 = C.Accent,
+	Font = Enum.Font.GothamBold,
+	TextSize = 16,
+	TextXAlignment = Enum.TextXAlignment.Left,
+}, Topbar)
+
+local FpsLabel = Create("TextLabel", {
+	Size = UDim2.new(0,80,1,0),
+	Position = UDim2.new(1,-92,0,0),
+	BackgroundTransparency = 1,
+	Text = "-- FPS",
+	TextColor3 = C.Accent,
+	Font = Enum.Font.Code,
+	TextSize = 11,
+	TextXAlignment = Enum.TextXAlignment.Right,
+}, Topbar)
+
+-- Close button
+local CloseBtn = Create("TextButton", {
+	Size = UDim2.new(0,28,0,28),
+	Position = UDim2.new(1,-34,0.5,-14),
+	BackgroundColor3 = Color3.fromRGB(255,45,110),
+	Text = "✕",
+	TextColor3 = C.White,
+	Font = Enum.Font.GothamBold,
+	TextSize = 12,
+	BorderSizePixel = 0,
+}, Topbar)
+Create("UICorner", {CornerRadius=UDim.new(0,3)}, CloseBtn)
+CloseBtn.MouseButton1Click:Connect(function()
+	Tween(Window, {Position=UDim2.new(0.5,-170,1.5,-260)}, 0.2)
+	task.delay(0.25, function() ScreenGui:Destroy() end)
+end)
+
+-- ── TAB BAR ──
+local TabBar = Create("Frame", {
+	Size = UDim2.new(1,0,0,36),
+	Position = UDim2.new(0,0,0,42),
+	BackgroundColor3 = C.Panel,
+	BorderSizePixel = 0,
+}, Window)
+Create("UIStroke", {Color=C.Border, Thickness=1}, TabBar)
+
+local TabLayout = Create("UIListLayout", {
+	FillDirection = Enum.FillDirection.Horizontal,
+	SortOrder = Enum.SortOrder.LayoutOrder,
+	Padding = UDim.new(0,0),
+}, TabBar)
+
+-- ── CONTENT AREA ──
+local ContentArea = Create("Frame", {
+	Size = UDim2.new(1,0,1,-100),
+	Position = UDim2.new(0,0,0,78),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	ClipsDescendants = true,
+}, Window)
+
+-- ── FOOTER ──
+local Footer = Create("Frame", {
+	Size = UDim2.new(1,0,0,22),
+	Position = UDim2.new(0,0,1,-22),
+	BackgroundColor3 = C.Panel,
+	BorderSizePixel = 0,
+}, Window)
+Create("UIStroke", {Color=C.Border, Thickness=1}, Footer)
+Create("TextLabel", {
+	Size = UDim2.new(0.5,0,1,0),
+	BackgroundTransparency = 1,
+	Text = "VITA UI",
+	TextColor3 = C.TextDim,
+	Font = Enum.Font.Code,
+	TextSize = 10,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Position = UDim2.new(0,8,0,0),
+}, Footer)
+local ClockLabel = Create("TextLabel", {
+	Size = UDim2.new(0.5,0,1,0),
+	Position = UDim2.new(0.5,0,0,0),
+	BackgroundTransparency = 1,
+	Text = "--:--:--",
+	TextColor3 = C.TextDim,
+	Font = Enum.Font.Code,
+	TextSize = 10,
+	TextXAlignment = Enum.TextXAlignment.Right,
+}, Footer)
+Create("UIPadding", {PaddingRight=UDim.new(0,8)}, ClockLabel)
+
+-- ══════════════════════════════════════════
+-- COMPONENT BUILDERS
+-- ══════════════════════════════════════════
+
+local function MakeScrollFrame(parent)
+	local sf = Create("ScrollingFrame", {
+		Size = UDim2.new(1,0,1,0),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ScrollBarThickness = 3,
+		ScrollBarImageColor3 = C.Border,
+		CanvasSize = UDim2.new(0,0,0,0),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	}, parent)
+	Create("UIListLayout", {SortOrder=Enum.SortOrder.LayoutOrder, Padding=UDim.new(0,6)}, sf)
+	Create("UIPadding", {PaddingLeft=UDim.new(0,8), PaddingRight=UDim.new(0,8), PaddingTop=UDim.new(0,8), PaddingBottom=UDim.new(0,8)}, sf)
+	return sf
+end
+
+local function MakeSection(parent, title)
+	local order = parent:FindFirstChildOfClass("UIListLayout") and #parent:GetChildren()
+
+	local sec = Create("Frame", {
+		Size = UDim2.new(1,0,0,0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundColor3 = C.Panel,
+		BorderSizePixel = 0,
+		LayoutOrder = order or 0,
+	}, parent)
+	Create("UICorner", {CornerRadius=UDim.new(0,3)}, sec)
+	Create("UIStroke", {Color=C.Border, Thickness=1}, sec)
+
+	local header = Create("TextButton", {
+		Size = UDim2.new(1,0,0,36),
+		BackgroundColor3 = C.Panel2,
+		BorderSizePixel = 0,
+		Text = "",
+		AutoButtonColor = false,
+	}, sec)
+	Create("UICorner", {CornerRadius=UDim.new(0,3)}, header)
+
+	Create("Frame", {
+		Size = UDim2.new(0,3,0,14),
+		Position = UDim2.new(0,10,0.5,-7),
+		BackgroundColor3 = C.Accent,
+		BorderSizePixel = 0,
+	}, header)
+
+	Create("TextLabel", {
+		Size = UDim2.new(1,-50,1,0),
+		Position = UDim2.new(0,20,0,0),
+		BackgroundTransparency = 1,
+		Text = title,
+		TextColor3 = C.Accent,
+		Font = Enum.Font.GothamBold,
+		TextSize = 10,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, header)
+
+	local chevron = Create("TextLabel", {
+		Size = UDim2.new(0,20,1,0),
+		Position = UDim2.new(1,-28,0,0),
+		BackgroundTransparency = 1,
+		Text = "▾",
+		TextColor3 = C.Accent,
+		Font = Enum.Font.GothamBold,
+		TextSize = 12,
+	}, header)
+
+	local body = Create("Frame", {
+		Size = UDim2.new(1,0,0,0),
+		Position = UDim2.new(0,0,0,36),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+	}, sec)
+	local bodyLayout = Create("UIListLayout", {SortOrder=Enum.SortOrder.LayoutOrder, Padding=UDim.new(0,0)}, body)
+	Create("UIPadding", {PaddingLeft=UDim.new(0,10), PaddingRight=UDim.new(0,10), PaddingBottom=UDim.new(0,8), PaddingTop=UDim.new(0,4)}, body)
+
+	local collapsed = false
+	header.MouseButton1Click:Connect(function()
+		collapsed = not collapsed
+		body.Visible = not collapsed
+		chevron.Text = collapsed and "▸" or "▾"
+	end)
+
+	return body
+end
+
+local function MakeToggle(parent, label, stateKey, order)
+	local row = Create("Frame", {
+		Size = UDim2.new(1,0,0,42),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		LayoutOrder = order or 0,
+	}, parent)
+	Create("UIStroke", {Color=C.Border, Thickness=0.5, ApplyStrokeMode=Enum.ApplyStrokeMode.Border}, row)
+
+	Create("TextLabel", {
+		Size = UDim2.new(1,-62,1,0),
+		BackgroundTransparency = 1,
+		Text = label,
+		TextColor3 = C.Text,
+		Font = Enum.Font.GothamMedium,
+		TextSize = 13,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, row)
+
+	local trackOff = Color3.fromRGB(26, 32, 48)
+	local track = Create("Frame", {
+		Size = UDim2.new(0,44,0,24),
+		Position = UDim2.new(1,-44,0.5,-12),
+		BackgroundColor3 = trackOff,
+		BorderSizePixel = 0,
+	}, row)
+	Create("UICorner", {CornerRadius=UDim.new(0,3)}, track)
+	Create("UIStroke", {Color=C.Border, Thickness=1}, track)
+
+	local knob = Create("Frame", {
+		Size = UDim2.new(0,14,0,18),
+		Position = UDim2.new(0,3,0.5,-9),
+		BackgroundColor3 = C.TextDim,
+		BorderSizePixel = 0,
+	}, track)
+	Create("UICorner", {CornerRadius=UDim.new(0,2)}, knob)
+
+	local function Refresh()
+		local on = State[stateKey]
+		Tween(track, {BackgroundColor3 = on and Color3.fromRGB(0,40,34) or trackOff})
+		Tween(knob, {
+			Position = on and UDim2.new(1,-17,0.5,-9) or UDim2.new(0,3,0.5,-9),
+			BackgroundColor3 = on and C.Accent or C.TextDim,
+		})
+	end
+	Refresh()
+
+	local btn = Create("TextButton", {
+		Size = UDim2.new(1,0,1,0),
+		BackgroundTransparency = 1,
+		Text = "",
+		ZIndex = 2,
+	}, row)
+	btn.MouseButton1Click:Connect(function()
+		State[stateKey] = not State[stateKey]
+		Refresh()
+		Notify(label .. " " .. (State[stateKey] and "ON" or "OFF"),
+			State[stateKey] and C.Accent or C.Accent2)
+	end)
+	return row
+end
+
+local function MakeSlider(parent, label, stateKey, min, max, order)
+	local row = Create("Frame", {
+		Size = UDim2.new(1,0,0,54),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		LayoutOrder = order or 0,
+	}, parent)
+
+	Create("TextLabel", {
+		Size = UDim2.new(0.7,0,0,20),
+		BackgroundTransparency = 1,
+		Text = label,
+		TextColor3 = C.Text,
+		Font = Enum.Font.GothamMedium,
+		TextSize = 12,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, row)
+
+	local valLabel = Create("TextLabel", {
+		Size = UDim2.new(0.3,0,0,20),
+		BackgroundTransparency = 1,
+		Text = tostring(State[stateKey]),
+		TextColor3 = C.Accent,
+		Font = Enum.Font.Code,
+		TextSize = 12,
+		TextXAlignment = Enum.TextXAlignment.Right,
+	}, row)
+
+	local track = Create("Frame", {
+		Size = UDim2.new(1,0,0,4),
+		Position = UDim2.new(0,0,0,26),
+		BackgroundColor3 = C.Border,
+		BorderSizePixel = 0,
+	}, row)
+	Create("UICorner", {CornerRadius=UDim.new(0,2)}, track)
+
+	local fill = Create("Frame", {
+		Size = UDim2.new((State[stateKey]-min)/(max-min),0,1,0),
+		BackgroundColor3 = C.Accent,
+		BorderSizePixel = 0,
+	}, track)
+	Create("UICorner", {CornerRadius=UDim.new(0,2)}, fill)
+
+	local knob = Create("Frame", {
+		Size = UDim2.new(0,18,0,18),
+		Position = UDim2.new((State[stateKey]-min)/(max-min),0,0.5,-9),
+		BackgroundColor3 = C.Accent,
+		BorderSizePixel = 0,
+		ZIndex = 2,
+	}, track)
+	Create("UICorner", {CornerRadius=UDim.new(0,3)}, knob)
+
+	local dragging = false
+	local function Update(x)
+		local abs = track.AbsolutePosition.X
+		local wid = track.AbsoluteSize.X
+		local pct = math.clamp((x - abs) / wid, 0, 1)
+		local val = math.floor(min + pct * (max - min))
+		State[stateKey] = val
+		valLabel.Text = tostring(val)
+		Tween(fill, {Size=UDim2.new(pct,0,1,0)}, 0.05)
+		Tween(knob, {Position=UDim2.new(pct,0,0.5,-9)}, 0.05)
+	end
+
+	knob.InputBegan:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+		end
+	end)
+	track.InputBegan:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			Update(inp.Position.X)
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(inp)
+		if dragging and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+			Update(inp.Position.X)
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+			dragging = false
+		end
+	end)
+	return row
+end
+
+local function MakeDropdown(parent, label, options, stateKey, order)
+	local row = Create("Frame", {
+		Size = UDim2.new(1,0,0,56),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		LayoutOrder = order or 0,
+	}, parent)
+
+	Create("TextLabel", {
+		Size = UDim2.new(1,0,0,18),
+		BackgroundTransparency = 1,
+		Text = label,
+		TextColor3 = C.Text,
+		Font = Enum.Font.GothamMedium,
+		TextSize = 12,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, row)
+
+	local btn = Create("TextButton", {
+		Size = UDim2.new(1,0,0,32),
+		Position = UDim2.new(0,0,0,20),
+		BackgroundColor3 = C.Panel2,
+		BorderSizePixel = 0,
+		Text = State[stateKey],
+		TextColor3 = C.Text,
+		Font = Enum.Font.GothamMedium,
+		TextSize = 13,
+	}, row)
+	Create("UICorner", {CornerRadius=UDim.new(0,3)}, btn)
+	Create("UIStroke", {Color=C.Border, Thickness=1}, btn)
+
+	Create("TextLabel", {
+		Size = UDim2.new(0,20,1,0),
+		Position = UDim2.new(1,-24,0,0),
+		BackgroundTransparency = 1,
+		Text = "▾",
+		TextColor3 = C.TextDim,
+		Font = Enum.Font.GothamBold,
+		TextSize = 11,
+	}, btn)
+
+	local open = false
+	local menu
+
+	btn.MouseButton1Click:Connect(function()
+		open = not open
+		if menu then menu:Destroy() menu = nil end
+		if not open then return end
+
+		menu = Create("Frame", {
+			Size = UDim2.new(1,0,0,#options*30+4),
+			Position = UDim2.new(0,0,0,row.AbsoluteSize.Y+2),
+			BackgroundColor3 = C.Panel2,
+			BorderSizePixel = 0,
+			ZIndex = 10,
+		}, row)
+		Create("UICorner", {CornerRadius=UDim.new(0,3)}, menu)
+		Create("UIStroke", {Color=C.Border, Thickness=1}, menu)
+		Create("UIListLayout", {SortOrder=Enum.SortOrder.LayoutOrder, Padding=UDim.new(0,0)}, menu)
+
+		for i, opt in ipairs(options) do
+			local item = Create("TextButton", {
+				Size = UDim2.new(1,0,0,30),
+				BackgroundTransparency = 1,
+				Text = opt,
+				TextColor3 = opt == State[stateKey] and C.Accent or C.Text,
+				Font = Enum.Font.GothamMedium,
+				TextSize = 13,
+				LayoutOrder = i,
+				ZIndex = 10,
+			}, menu)
+			item.MouseButton1Click:Connect(function()
+				State[stateKey] = opt
+				btn.Text = opt
+				open = false
+				if menu then menu:Destroy() menu = nil end
+				Notify(label..": "..opt)
+			end)
+			item.MouseEnter:Connect(function() Tween(item, {TextColor3=C.Accent}, 0.1) end)
+			item.MouseLeave:Connect(function() Tween(item, {TextColor3 = opt == State[stateKey] and C.Accent or C.Text}, 0.1) end)
+		end
+	end)
+	return row
+end
+
+local function MakeLabel(parent, key, val, order)
+	local row = Create("Frame", {
+		Size = UDim2.new(1,0,0,36),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		LayoutOrder = order or 0,
+	}, parent)
+	Create("UIStroke", {Color=C.Border, Thickness=0.5, ApplyStrokeMode=Enum.ApplyStrokeMode.Border}, row)
+	Create("TextLabel", {
+		Size = UDim2.new(0.6,0,1,0),
+		BackgroundTransparency = 1,
+		Text = key,
+		TextColor3 = C.Text,
+		Font = Enum.Font.GothamMedium,
+		TextSize = 12,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, row)
+	Create("TextLabel", {
+		Size = UDim2.new(0.4,0,1,0),
+		Position = UDim2.new(0.6,0,0,0),
+		BackgroundColor3 = C.Panel2,
+		BackgroundTransparency = 0,
+		Text = val,
+		TextColor3 = C.TextDim,
+		Font = Enum.Font.Code,
+		TextSize = 11,
+		TextXAlignment = Enum.TextXAlignment.Center,
+	}, row)
+	return row
+end
+
+local function MakeButton(parent, label, color, callback, order)
+	local btn = Create("TextButton", {
+		Size = UDim2.new(0.48,0,0,40),
+		BackgroundColor3 = Color3.fromRGB(14,16,24),
+		BorderSizePixel = 0,
+		Text = label,
+		TextColor3 = color,
+		Font = Enum.Font.GothamBold,
+		TextSize = 10,
+		LayoutOrder = order or 0,
+	}, parent)
+	Create("UICorner", {CornerRadius=UDim.new(0,3)}, btn)
+	Create("UIStroke", {Color=color, Thickness=1}, btn)
+	btn.MouseButton1Click:Connect(function()
+		Tween(btn, {BackgroundColor3=color}, 0.08)
+		task.delay(0.12, function() Tween(btn, {BackgroundColor3=Color3.fromRGB(14,16,24)}, 0.12) end)
+		if callback then callback() end
+	end)
+	return btn
+end
+
+-- ══════════════════════════════════════════
+-- BUILD TABS
+-- ══════════════════════════════════════════
+local Tabs = {}
+local ActiveTab = nil
+
+local tabDefs = {"AIMBOT","VISUALS","CHAMS","GADGETS","MISC","CONFIG"}
+
+local function SwitchTab(name)
+	for n, data in pairs(Tabs) do
+		local isActive = n == name
+		data.Btn.TextColor3 = isActive and C.Accent or C.TextDim
+		data.Content.Visible = isActive
+		if isActive then
+			Tween(data.Btn, {BackgroundColor3=Color3.fromRGB(12,18,28)}, 0.12)
+		else
+			Tween(data.Btn, {BackgroundColor3=C.Panel}, 0.12)
+		end
+	end
+	ActiveTab = name
+end
+
+for i, name in ipairs(tabDefs) do
+	local btn = Create("TextButton", {
+		Size = UDim2.new(0, 56, 1, 0),
+		BackgroundColor3 = C.Panel,
+		BorderSizePixel = 0,
+		Text = name,
+		TextColor3 = C.TextDim,
+		Font = Enum.Font.GothamBold,
+		TextSize = 9,
+		LayoutOrder = i,
+	}, TabBar)
+
+	-- active underline
+	local line = Create("Frame", {
+		Size = UDim2.new(1,0,0,2),
+		Position = UDim2.new(0,0,1,-2),
+		BackgroundColor3 = C.Accent,
+		BorderSizePixel = 0,
+		Visible = false,
+	}, btn)
+
+	local content = Create("Frame", {
+		Size = UDim2.new(1,0,1,0),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Visible = false,
+	}, ContentArea)
+
+	Tabs[name] = {Btn=btn, Content=content, Line=line}
+
+	btn.MouseButton1Click:Connect(function()
+		for _, d in pairs(Tabs) do d.Line.Visible = false end
+		line.Visible = true
+		SwitchTab(name)
+	end)
+end
+
+-- ══════════════════════════════════════════
+-- AIMBOT TAB
+-- ══════════════════════════════════════════
+do
+	local sf = MakeScrollFrame(Tabs["AIMBOT"].Content)
+	local s1 = MakeSection(sf, "AIMBOT")
+	MakeToggle(s1, "Enable Aimbot",  "Aimbot",       1)
+	MakeToggle(s1, "No Spread",      "NoSpread",     2)
+	MakeToggle(s1, "No Recoil",      "NoRecoil",     3)
+	MakeToggle(s1, "Silent Aim",     "SilentAim",    4)
+	MakeToggle(s1, "Auto Fire",      "AutoFire",     5)
+	MakeToggle(s1, "Visible Check",  "VisibleCheck", 6)
+	MakeToggle(s1, "Team Check",     "TeamCheck",    7)
+
+	local s2 = MakeSection(sf, "SETTINGS")
+	MakeSlider(s2,    "FOV",        "FOV",        10, 180, 1)
+	MakeSlider(s2,    "Smoothing",  "Smoothing",   1,  20, 2)
+	MakeSlider(s2,    "Prediction", "Prediction",  0,  10, 3)
+	MakeDropdown(s2,  "Aim Bone",   {"Head","Neck","Chest","Pelvis","Closest"}, "AimBone", 4)
+	MakeDropdown(s2,  "Aim Key",    {"RightMouseButton","LeftMouseButton","L1 / LB","Always On"}, "AimKey", 5)
+end
+
+-- ══════════════════════════════════════════
+-- VISUALS TAB
+-- ══════════════════════════════════════════
+do
+	local sf = MakeScrollFrame(Tabs["VISUALS"].Content)
+	local s1 = MakeSection(sf, "BOXES")
+	MakeToggle(s1, "Enable Boxes",     "Boxes",       1)
+	MakeToggle(s1, "Box Corner",       "BoxCorner",   2)
+	MakeToggle(s1, "Box Fill",         "BoxFill",     3)
+	MakeToggle(s1, "Box Gradient",     "BoxGradient", 4)
+	MakeToggle(s1, "Box Animate",      "BoxAnimate",  5)
+	MakeToggle(s1, "Box Fill Gradient","BoxFillGrad", 6)
+	MakeSlider(s1, "Corner Thickness", "CornerThick",  1, 10, 7)
+	MakeSlider(s1, "Corner Length",    "CornerLen",    2, 30, 8)
+	MakeSlider(s1, "Rotation Speed",   "RotSpeed",     1, 20, 9)
+	MakeSlider(s1, "Fill Transparency","FillTrans",    0,100,10)
+
+	local s2 = MakeSection(sf, "INFO")
+	MakeToggle(s2, "Health Bar",   "HealthBar",   1)
+	MakeToggle(s2, "Name",         "NameESP",     2)
+	MakeToggle(s2, "Distance",     "DistanceESP", 3)
+	MakeToggle(s2, "Weapon",       "WeaponESP",   4)
+	MakeToggle(s2, "Skeleton",     "Skeleton",    5)
+	MakeSlider(s2, "ESP Max Dist", "ESPDist",    50,1000,6)
+	MakeSlider(s2, "Font Size",    "FontSize",    8,  24, 7)
+	MakeSlider(s2, "Skel Thickness","SkelThick",  1,   8, 8)
+end
+
+-- ══════════════════════════════════════════
+-- CHAMS TAB
+-- ══════════════════════════════════════════
+do
+	local sf = MakeScrollFrame(Tabs["CHAMS"].Content)
+	local s1 = MakeSection(sf, "PLAYER CHAMS")
+	MakeToggle(s1,   "Enable Chams",        "Chams",        1)
+	MakeToggle(s1,   "Thermal Mode",        "ThermalMode",  2)
+	MakeToggle(s1,   "Visible Check",       "ChamsVisible", 3)
+	MakeToggle(s1,   "Wireframe",           "Wireframe",    4)
+	MakeDropdown(s1, "Chams Type", {"Flat","Material","Glow","Rim"}, "ChamsType", 5)
+	MakeSlider(s1,   "Fill Transparency",   "ChamsFillTr",  0, 100, 6)
+	MakeSlider(s1,   "Outline Transparency","ChamsOutTr",   0, 100, 7)
+end
+
+-- ══════════════════════════════════════════
+-- GADGETS TAB
+-- ══════════════════════════════════════════
+do
+	local sf = MakeScrollFrame(Tabs["GADGETS"].Content)
+	local s1 = MakeSection(sf, "GADGET CHAMS")
+	MakeToggle(s1,   "Drone Chams",         "DroneChams", 1)
+	MakeToggle(s1,   "Claymore Chams",      "ClayChams",  2)
+	MakeDropdown(s1, "Drone Color",   {"Cyan","Red","Green","Orange"}, "DroneColor", 3)
+	MakeDropdown(s1, "Claymore Color",{"Red","Cyan","Yellow","White"}, "ClayColor",  4)
+	MakeSlider(s1,   "Drone Transparency",  "DroneTr",  0, 100, 5)
+	MakeSlider(s1,   "Claymore Transparency","ClayTr",  0, 100, 6)
+
+	local s2 = MakeSection(sf, "GADGET ESP")
+	MakeToggle(s2, "Drone ESP",     "DroneESP", 1)
+	MakeToggle(s2, "Claymore ESP",  "ClayESP",  2)
+	MakeToggle(s2, "C4 ESP",        "C4ESP",    3)
+	MakeToggle(s2, "Ammo Crate ESP","AmmoESP",  4)
+end
+
+-- ══════════════════════════════════════════
+-- MISC TAB
+-- ══════════════════════════════════════════
+do
+	local sf = MakeScrollFrame(Tabs["MISC"].Content)
+	local s1 = MakeSection(sf, "MOVEMENT")
+	MakeToggle(s1, "Rapid Fire",  "RapidFire",   1)
+	MakeToggle(s1, "Auto Sprint", "AutoSprint",  2)
+	MakeToggle(s1, "No Sway",     "NoSway",      3)
+
+	local s2 = MakeSection(sf, "KEYBINDS")
+	MakeLabel(s2, "Menu Toggle", "INSERT", 1)
+	MakeLabel(s2, "Aimbot Key",  "RMB",    2)
+	MakeLabel(s2, "Rapid Fire",  "L2",     3)
+	MakeLabel(s2, "Panic Key",   "DEL",    4)
+end
+
+-- ══════════════════════════════════════════
+-- CONFIG TAB
+-- ══════════════════════════════════════════
+do
+	local sf = MakeScrollFrame(Tabs["CONFIG"].Content)
+	local s1 = MakeSection(sf, "PROFILES")
+	MakeDropdown(s1, "Active Profile", {"Default","Rage","Legit","Custom"}, "AimBone", 1)
+
+	local btnRow = Create("Frame", {
+		Size = UDim2.new(1,0,0,44),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		LayoutOrder = 2,
+	}, s1)
+	Create("UIGridLayout", {
+		CellSize = UDim2.new(0.48,0,0,40),
+		CellPadding = UDim2.new(0.04,0,0,6),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	}, btnRow)
+	MakeButton(btnRow, "SAVE",   C.Accent,  function() Notify("Config Saved ✓") end,        1)
+	MakeButton(btnRow, "LOAD",   C.Accent,  function() Notify("Config Loaded ✓") end,       2)
+	MakeButton(btnRow, "RESET",  C.Accent3, function() Notify("Defaults Restored", C.Accent3) end, 3)
+	MakeButton(btnRow, "EXPORT", C.Accent2, function() Notify("Config Exported ✓") end,     4)
+
+	local s2 = MakeSection(sf, "BUILD INFO")
+	MakeLabel(s2, "Version", "v2.4.1", 1)
+	MakeLabel(s2, "Build",   "VITA",   2)
+	MakeLabel(s2, "Status",  "ACTIVE", 3)
+end
+
+-- ══════════════════════════════════════════
+-- ACTIVATE DEFAULT TAB
+-- ══════════════════════════════════════════
+Tabs["AIMBOT"].Line.Visible = true
+SwitchTab("AIMBOT")
+
+-- ══════════════════════════════════════════
+-- CLOCK + FPS UPDATER
+-- ══════════════════════════════════════════
+local fpsBuffer = {}
+RunService.RenderStepped:Connect(function(dt)
+	table.insert(fpsBuffer, dt)
+	if #fpsBuffer > 30 then table.remove(fpsBuffer, 1) end
+	local avg = 0
+	for _, v in ipairs(fpsBuffer) do avg = avg + v end
+	avg = avg / #fpsBuffer
+	FpsLabel.Text = math.floor(1/avg) .. " FPS"
+	ClockLabel.Text = os.date("%H:%M:%S")
+end)
+
+-- ══════════════════════════════════════════
+-- TOGGLE MENU WITH INSERT KEY
+-- ══════════════════════════════════════════
+UserInputService.InputBegan:Connect(function(inp, gp)
+	if gp then return end
+	if inp.KeyCode == Enum.KeyCode.Insert then
+		Window.Visible = not Window.Visible
+	end
+end)
+
+-- Open animation
+Window.Position = UDim2.new(0.5,-170,1.5,-260)
+Tween(Window, {Position=UDim2.new(0.5,-170,0.5,-260)}, 0.25)
